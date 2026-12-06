@@ -16,6 +16,8 @@ that gives Agora's cloud an HTTPS URL to reach this backend.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import hmac
 import json
 import logging
@@ -63,9 +65,6 @@ _FALLBACK_SECRET = secrets.token_bytes(32)
 
 
 def _sign(body: str) -> str:
-    import base64
-    import hashlib
-
     mac = hmac.new(_token_secret(), body.encode(), hashlib.sha256).digest()[:18]
     return base64.urlsafe_b64encode(mac).decode().rstrip("=")
 

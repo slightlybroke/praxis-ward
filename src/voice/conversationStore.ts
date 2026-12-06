@@ -28,9 +28,15 @@ function snapshotAndDispose(entry: CachedConversation) {
 
 let sharedCtx: AudioContext | null = null;
 
+interface WindowWithWebkitAudio extends Window {
+  webkitAudioContext?: typeof AudioContext;
+}
+
 export function ensureAudioContext(): AudioContext {
   if (!sharedCtx) {
-    sharedCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const AudioCtx = window.AudioContext ?? (window as WindowWithWebkitAudio).webkitAudioContext;
+    if (!AudioCtx) throw new Error('Web Audio API is not supported in this browser.');
+    sharedCtx = new AudioCtx();
   }
   if (sharedCtx.state === 'suspended') {
     // Best-effort resume. Must be called from a user gesture for this to

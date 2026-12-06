@@ -36,6 +36,14 @@ import { type RTMClient } from 'agora-rtm';
 import { voiceMetrics } from './voiceMetrics';
 import { streamClaude, type ChatMessage } from './claude';
 import { decodeRtmJson, mergeTurnText, parseAgentMessage, type AgentRtmMessage } from './transcriptParser';
+import {
+  VoiceBackendError,
+  detectEmotion,
+  formatVoiceError,
+  normWords,
+  postVoice,
+  type PatientEmotion,
+} from './conversationTransport';
 
 const LOG = '[praxisward:voice]';
 
@@ -69,7 +77,7 @@ export interface SubtitleEvent {
   partial?: boolean;
 }
 
-export type PatientEmotion = 'neutral' | 'pain' | 'fear' | 'relief' | 'confused';
+export type { PatientEmotion };
 
 export interface ConversationListeners {
   onStatus?: (status: ConversationStatus, detail?: string) => void;
@@ -77,15 +85,6 @@ export interface ConversationListeners {
   onSubtitle?: (sub: SubtitleEvent) => void;
   onError?: (err: string) => void;
   onEmotion?: (e: PatientEmotion) => void;
-}
-
-function detectEmotion(text: string): PatientEmotion {
-  const t = text.toLowerCase();
-  if (/\b(hurts?|pain(?:ful)?|ache|aching|ow|ouch|sore|burn(?:s|ing)?|sharp|throb|stab|rip(?:ping)?|tear(?:ing)?|crush(?:ing)?|killing me|agony|can'?t breathe|chest)\b/.test(t)) return 'pain';
-  if (/\b(scared|afraid|frightened|terrified|worr(?:ied|y)|nervous|anxious|help me|please help|dying|die|gonna die|save me)\b/.test(t)) return 'fear';
-  if (/\b(okay|i'?m okay|fine|better|good now|thanks|thank you|relieved?|easier|breathing better|no more pain)\b/.test(t)) return 'relief';
-  if (/\b(i don'?t (?:know|understand)|not sure|confused|what does that mean|what do you mean|sorry what)\b/.test(t)) return 'confused';
-  return 'neutral';
 }
 
 export interface ConversationOptions {
@@ -120,64 +119,6 @@ interface VoiceStartResponse {
   agentId: string;
 }
 
-// ── backend helpers ─────────────────────────────────────────────
-
-class VoiceBackendError extends Error {}
-
-function friendlyBackendError(status: number, body: string): string {
-  const b = body.toLowerCase();
-  if (
-    status === 503 ||
-    /not configured|missing .*key|agora_app|murf|no app ?id|app_certificate/.test(b)
-  ) {
-    return 'Voice backend not configured, add Agora/Murf keys to backend/.env.';
-  }
-  if (status === 502 || status === 504 || (status === 500 && body.trim() === '')) {
-    return 'Voice backend unreachable, start backend/server.py on :8787.';
-  }
-  const detail = body.replace(/\s+/g, ' ').slice(0, 160);
-  return `Voice backend error ${status}${detail ? `: ${detail}` : ''}`;
-}
-
-async function postVoice<T>(path: string, body: unknown, opts: { keepalive?: boolean } = {}): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      keepalive: opts.keepalive,
-    });
-  } catch {
-    throw new VoiceBackendError('Voice backend unreachable, start backend/server.py on :8787.');
-  }
-  if (!r.ok) {
-    const text = await r.text().catch(() => '');
-    throw new VoiceBackendError(friendlyBackendError(r.status, text));
-  }
-  const ct = r.headers.get('content-type') ?? '';
-  return (ct.includes('application/json') ? await r.json() : (undefined as unknown)) as T;
-}
-
-function friendlyMediaError(err: unknown): string | null {
-  const code = (err as { code?: string })?.code ?? '';
-  const name = (err as { name?: string })?.name ?? '';
-  const msg = (err as { message?: string })?.message ?? '';
-  if (code === 'PERMISSION_DENIED' || name === 'NotAllowedError' || /permission denied/i.test(msg)) {
-    return 'Microphone permission denied, allow mic access and press T to retry.';
-  }
-  if (code === 'DEVICE_NOT_FOUND' || name === 'NotFoundError') {
-    return 'No microphone found.';
-  }
-  if (code === 'INVALID_PARAMS' && /appid/i.test(msg)) {
-    return 'Voice backend not configured, invalid Agora App ID.';
-  }
-  if (/token|dynamic key|CAN_NOT_GET_GATEWAY_SERVER/i.test(`${code} ${msg}`)) {
-    return `Agora rejected the session token (${code || msg}). Check AGORA_APP_ID / AGORA_APP_CERTIFICATE.`;
-  }
-  return null;
-}
-
 // ── page-unload safety net: stop any agents we started ─────────
 
 /** agentId -> stop endpoint. */
@@ -210,10 +151,6 @@ const resumeAutoplay = () => {
   window.addEventListener('pointerdown', resume, { once: true });
   window.addEventListener('keydown', resume, { once: true });
 };
-
-function normWords(s: string): string {
-  return s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
-}
 
 type AgentState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'silent';
 
@@ -303,7 +240,11 @@ export class Conversation {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return null;
       return parsed.filter(
-        (m: any) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
+        (m: unknown): m is ChatMessage =>
+          typeof m === 'object' &&
+          m !== null &&
+          ((m as { role?: unknown }).role === 'user' || (m as { role?: unknown }).role === 'assistant') &&
+          typeof (m as { content?: unknown }).content === 'string'
       );
     } catch {
       return null;
@@ -643,11 +584,8 @@ export class Conversation {
       // Placeholder until the agent's greeting transcript arrives.
       this.listeners.onSubtitle?.({ who: 'patient', text: '…' });
       this.setEmotion(detectEmotion(initialLine));
-    } catch (err: any) {
-      const msg =
-        err instanceof VoiceBackendError
-          ? err.message
-          : friendlyMediaError(err) ?? (err?.message ?? String(err));
+    } catch (err: unknown) {
+      const msg = formatVoiceError(err);
       console.error(LOG, 'init failed:', err);
       this.teardown();
       if (this.disposed) return;
@@ -787,10 +725,12 @@ export class Conversation {
       for await (const token of streamClaude(this.systemPrompt, this.messages, controller.signal)) {
         assistantText += token;
       }
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+    } catch (err: unknown) {
+      const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errName !== 'AbortError') {
         console.error(LOG, 'text-chat LLM error:', err);
-        this.listeners.onError?.(`Patient reply failed: ${err?.message ?? err}`);
+        this.listeners.onError?.(`Patient reply failed: ${errMsg}`);
         this.setStatus('ready');
         return;
       }

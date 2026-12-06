@@ -10,7 +10,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import random
 from typing import Any, Optional
+
+from app.core.llm_provider import chat, strip_think
 
 log = logging.getLogger("praxisward.lang")
 
@@ -72,8 +75,6 @@ def failure_message(lang: Optional[str]) -> str:
 
 def natural_retry_line(lang: Optional[str], rng: Any = None) -> str:
     """A short in-character 'say that again?' line, varied per call."""
-    import random
-
     return (rng or random).choice(NATURAL_RETRY_LINES[norm_lang(lang)])
 
 
@@ -163,8 +164,6 @@ async def translate_line(text: str, lang: Optional[str]) -> str:
     key = (lg, text)
     if key in _greeting_cache:
         return _greeting_cache[key]
-
-    from app.core.llm_provider import chat, strip_think
 
     sys_msg = (
         f"Translate the user's line into natural spoken {LANG_NAMES[lg]}, in {LANG_NAMES[lg]} script, as an "

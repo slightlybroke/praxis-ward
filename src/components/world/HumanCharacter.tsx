@@ -156,9 +156,13 @@ function rotateWorld(bone: THREE.Bone | undefined, axis: THREE.Vector3, angle: n
 export function HumanCharacter({ look, control }: { look: Look; control: CharacterControl }) {
   const rigGltf = useGLTF(RIG_URL[look.rig]);
   const animGltf = useGLTF(ANIM_URL);
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const key = lookKey(look);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const built = useMemo(() => build(rigGltf.scene, animGltf, look), [rigGltf.scene, animGltf, key]);
+  const built = useMemo(() => {
+    void key;
+    return build(rigGltf.scene, animGltf, lookRef.current);
+  }, [rigGltf.scene, animGltf, key]);
 
   useEffect(
     () => () => {

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import json
 import logging
 import os
 import secrets
@@ -434,7 +435,6 @@ async def rx_audio(req: RxAudioRequest):
     """Create a take-home voice prescription using the configured LLM and Murf."""
     if not req.prescriptions:
         raise HTTPException(status_code=422, detail="No prescriptions to explain")
-    import json
 
     lang = langmod.norm_lang(req.lang)
     language = {"en": "English", "hi": "Hindi", "kn": "Kannada"}[lang]

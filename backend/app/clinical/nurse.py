@@ -14,10 +14,11 @@ import re
 import secrets
 from typing import Any, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.llm_provider import chat, strip_think
+from app.integrations import drugsafety
 import app.core.lang as langmod
 
 log = logging.getLogger("praxisward.nurse")
@@ -264,8 +265,6 @@ class NurseState:
         return res
 
     async def _real_drug_check(self, med_id: str, res: dict[str, Any]) -> None:
-        from app.integrations import drugsafety
-
         m = self.meds.get(med_id)
         if not m:
             return
@@ -530,7 +529,6 @@ async def nurse_act(req: NurseActRequest):
             SYSTEM_PROMPT + "\nContext: " + _patient_brief(req, st), req.lang, female=True, role="nurse")},
         {"role": "user", "content": req.utterance},
     ]
-    from fastapi import HTTPException
 
     try:
         plan, final = await _run_native(st, messages, steps)

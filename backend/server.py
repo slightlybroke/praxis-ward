@@ -10,9 +10,13 @@ Hosts:
 
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
 import os
 import re
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 
@@ -46,14 +50,14 @@ _load_env()
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
-from app.core.llm_provider import llm_health
+from app.core.llm_provider import chat, llm_health, require_provider
 import app.realtime.llm_proxy as llm_proxy
 from app.realtime.voice import router as voice_router, voice_health
 from app.clinical.nurse import router as nurse_router
@@ -101,8 +105,6 @@ def _is_dev_origin(origin: str) -> bool:
 # Per-IP rate limit caps even authenticated abuse. SSE streams count as one
 # request, so 120/min leaves plenty of headroom for legitimate use.
 limiter = Limiter(key_func=get_remote_address, default_limits=["120/minute"])
-
-from contextlib import asynccontextmanager
 
 BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8787"))
 
@@ -185,11 +187,6 @@ def health():
     }
 
 
-import asyncio
-import json
-import logging
-from fastapi.responses import StreamingResponse
-
 _patient_log = logging.getLogger('praxis.patient')
 PATIENT_MAX_TOKENS = 256
 
@@ -205,8 +202,6 @@ class PatientStreamRequest(BaseModel):
 
 @app.post("/agent/patient/stream")
 async def patient_stream(req: PatientStreamRequest):
-    from app.core.llm_provider import chat, require_provider
-
     require_provider()
 
     async def generator():
@@ -252,8 +247,6 @@ app.include_router(exam_router)
 # browser talks to one origin. Registered last so API routes win.
 _DIST = Path(__file__).resolve().parent.parent / "dist"
 if _DIST.is_dir():
-    from fastapi.responses import FileResponse
-
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str):
         target = (_DIST / full_path).resolve()

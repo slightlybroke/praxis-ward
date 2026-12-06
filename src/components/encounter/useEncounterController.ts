@@ -42,17 +42,16 @@ export interface EncounterController {
  *  and render <EncounterHud ctl={ctl} /> on top of the canvas. */
 export function useEncounterController(): EncounterController {
   const patient = useStore((s) => s.polyclinic.patient);
-  const selectedCaseId = useStore((s) => s.selectedCaseId);
   const voice = useVoiceSession(patient);
   const elapsed = useElapsed(patient?.arrivedAt);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [ending, setEnding] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
-  // Arriving without a seated patient (e.g. deep link) → seat the selected case.
+  // Arriving without a seated patient (e.g. deep link) -> seat the selected case.
   useEffect(() => {
-    if (!store.getState().polyclinic.patient) store.loadPolyclinicPatient(selectedCaseId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const state = store.getState();
+    if (!state.polyclinic.patient) store.loadPolyclinicPatient(state.selectedCaseId);
   }, []);
 
   useEffect(() => {
