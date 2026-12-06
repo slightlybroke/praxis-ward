@@ -1,0 +1,450 @@
+import { useSyncExternalStore } from 'react';
+import type {
+  ActivePatient,
+  CoachAlert,
+  ExamResult,
+  ExamSystem,
+  OsceSession,
+  GameState,
+  NurseRun,
+  PatientCase,
+  Screen,
+} from './types';
+import type { ClinicId } from './clinic';
+import { DEFAULT_CLINIC } from './clinic';
+import type { Case as SimCase } from '../data/cases';
+import { CASES, getCase, getCaseClinic, getPatientCase } from '../data/cases';
+import { ensureAudioContext } from '../voice/conversationStore';
+import { readLang, writeLang, type Lang } from './lang';
+
+/** Sentinel used as `bedIndex` for polyclinic patients across the store,
+ *  the conversation cache, and the 3D scene. `voice/conversationStore.ts`
+ *  keys on this. */
+export const POLYCLINIC_BED_INDEX = -10;
+
+/** Resolve the full `PatientCase` (anamnesis, vitals, diagnosis options, etc.)
+ *  for a library `Case`, falling back to a minimal stub if missing. */
+function toPatientCase(c: SimCase): PatientCase {
+  const real = getPatientCase(c.id);
+  if (real) return real;
+  return {
+    id: c.id,
+    name: c.name,
+    age: c.age,
+    gender: c.sex,
+    severity: 'stable',
+    arrivalBlurb: c.complaint,
+    chiefComplaint: c.complaint,
+    vitals: { hr: 88, bp: '162/96', spo2: 98, temp: 36.7, rr: 16 },
+    anamnesis: [],
+    testResults: [],
+    correctDiagnosisId: '',
+    acceptableTreatmentIds: [],
+    criticalTreatmentIds: [],
+    diagnosisOptions: [],
+  };
+}
+
+/** True when the trainee actually engaged with the patient, asked a
+ *  history question, ordered a test, gave a treatment, prescribed, or
+ *  submitted a diagnosis. A freshly-arrived patient with no interaction
+ *  yet returns false. Used to guard `lastEncounter` overwrites. */
+function hasEncounterActivity(p: ActivePatient): boolean {
+  return (
+    p.askedQuestionIds.length > 0 ||
+    p.orderedTestIds.length > 0 ||
+    p.givenTreatmentIds.length > 0 ||
+    (p.prescriptions?.length ?? 0) > 0 ||
+    (p.examsPerformed?.length ?? 0) > 0 ||
+    p.submittedDiagnosisId !== null
+  );
+}
+
+function toActivePatient(c: SimCase): ActivePatient {
+  const now = Date.now();
+  return {
+    case: toPatientCase(c),
+    bedIndex: POLYCLINIC_BED_INDEX,
+    status: 'in-bed',
+    askedQuestionIds: [],
+    orderedTestIds: [],
+    testOrderedAt: {},
+    completedTestIds: [],
+    givenTreatmentIds: [],
+    submittedDiagnosisId: null,
+    arrivedAt: now,
+    deadlineMs: now + 8 * 60 * 1000,
+  };
+}
+
+class Store {
+  private state: GameState = {
+    screen: 'home',
+    lang: readLang(),
+    selectedCaseId: 'im-001',
+    polyclinic: { clinic: DEFAULT_CLINIC, patient: null },
+    lastEncounter: null,
+    viewedEvalHistoryId: null,
+    agentRuns: [],
+    coachAlerts: [],
+    corridorReturnClinic: null,
+    osce: null,
+  };
+
+  private listeners = new Set<() => void>();
+
+  getState = (): GameState => this.state;
+
+  subscribe = (l: () => void): (() => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+
+  private set(next: Partial<GameState>) {
+    this.state = { ...this.state, ...next };
+    for (const l of this.listeners) l();
+  }
+
+  // ── navigation ────────────────────────────────
+  setScreen = (screen: Screen) => this.set({ screen });
+
+  /** Session language; persisted. Voice hooks watch it and reconnect. */
+  setLang = (lang: Lang) => {
+    if (lang === this.state.lang) return;
+    writeLang(lang);
+    this.set({ lang });
+  };
+
+  /** Open the debrief screen in review mode for a saved evaluation. */
+  viewEvalHistory = (historyId: string) =>
+    this.set({ viewedEvalHistoryId: historyId, screen: 'debrief' });
+
+  clearViewedEval = () => this.set({ viewedEvalHistoryId: null });
+
+  // ── polyclinic ────────────────────────────────
+  setPolyclinicClinic = (clinic: ClinicId) =>
+    this.set({ polyclinic: { ...this.state.polyclinic, clinic } });
+
+  /** Track which patients have been finished this session so the
+   *  "next patient" picker doesn't loop on the same chart. Cleared on
+   *  page reload, that's intentional, this is a training session, not
+   *  a database. */
+  private attemptedCaseIds = new Set<string>();
+
+  /** Find the next case in the active clinic that hasn't been attempted
+   *  yet. Falls back to the first case in the clinic, then to any case if
+   *  the clinic has no cases at all. Returns null only if the catalogue
+   *  is somehow empty. */
+  pickNextCaseId = (): string | null => {
+    const clinic = this.state.polyclinic.clinic;
+    const inClinic = (
+      clinic === 'all-specialties'
+        ? CASES
+        : CASES.filter((c) => c.clinic === clinic)
+    );
+    const fresh = inClinic.find((c) => !this.attemptedCaseIds.has(c.id));
+    if (fresh) return fresh.id;
+    if (inClinic.length > 0) return inClinic[0].id;
+    return CASES[0]?.id ?? null;
+  };
+
+  /** Mark a case as attempted so the next-patient picker skips it. */
+  private markAttempted(id: string) {
+    this.attemptedCaseIds.add(id);
+  }
+
+  /** Drop the patient into the polyclinic 3D scene, they walk in, sit on the
+   *  chair, and the voice agent boots once `voiceActive` flips on. */
+  loadPolyclinicPatient = (id: string) => {
+    const c = getCase(id);
+    this.set({
+      selectedCaseId: id,
+      polyclinic: { ...this.state.polyclinic, patient: toActivePatient(c) },
+      agentRuns: [],
+      coachAlerts: [],
+    });
+  };
+
+  /** Clear the patient, triggers the walk-out animation in the 3D scene.
+   *  Snapshots the encounter into `lastEncounter` so DebriefScreen can grade
+   *  it after the patient has left the chair.
+   *
+   *  Only overwrites `lastEncounter` if the snapshot has actual encounter
+   *  activity. Otherwise the previous snapshot is preserved. This matters
+   *  because the Dispatch flow auto-loads the next patient, if the trainee
+   *  then clicks "End consultation" before engaging that fresh patient,
+   *  the empty new-patient snapshot would otherwise clobber the real one
+   *  and the debrief request would arrive with empty arrays. */
+  finishPolyclinicCase = () => {
+    const snapshot = this.state.polyclinic.patient;
+    const keepSnapshot = snapshot && hasEncounterActivity(snapshot);
+    this.set({
+      polyclinic: { ...this.state.polyclinic, patient: null },
+      lastEncounter: keepSnapshot ? snapshot : this.state.lastEncounter,
+    });
+  };
+
+  // ── 3D hospital corridor ──────────────────────
+  /** Walk into the hospital: lobby spawn, or in front of the last door. */
+  enterCorridor = (fromLobby = true) =>
+    this.set({
+      screen: 'corridor',
+      corridorReturnClinic: fromLobby ? null : this.state.corridorReturnClinic,
+    });
+
+  /** Corridor door → clinic room. Must run inside the user's click/keydown
+   *  handler (acceptNextPatient warms the AudioContext for voice). */
+  enterClinic = (clinic: ClinicId) => {
+    this.set({ corridorReturnClinic: clinic });
+    this.setPolyclinicClinic(clinic);
+    this.acceptNextPatient();
+  };
+
+  /** Leave the clinic room without the debrief: the patient walks out and
+   *  the doctor reappears in the corridor outside the same door. */
+  exitToCorridor = () => {
+    this.finishPolyclinicCase();
+    this.set({ screen: 'corridor', corridorReturnClinic: this.state.polyclinic.clinic });
+  };
+
+  /** Library card click: pin the polyclinic to the case's specialty so the
+   *  next-patient flow walks the same roster, then jump to the brief. */
+  selectCase = (id: string) => {
+    const clinic = getCaseClinic(id);
+    this.set({
+      selectedCaseId: id,
+      screen: 'brief',
+      polyclinic: clinic
+        ? { ...this.state.polyclinic, clinic }
+        : this.state.polyclinic,
+    });
+  };
+
+  /** "Accept the next patient", drop straight into the 3D encounter with
+   *  the patient seated and the voice agent already connecting.
+   *
+   *  When called without an explicit id, picks the next unattempted case
+   *  from the active polyclinic so the doctor can hammer through e.g.
+   *  pediatrics one at a time without going back to the library.
+   *
+   *  Pre-warms the AudioContext inside this click handler so that browser
+   *  autoplay policies treat the subsequent `Conversation.init()` (kicked
+   *  off when `FloatingVoicePanel` mounts) as gesture-authorised. Without
+   *  this, the AudioContext stays suspended and the mic / remote audio
+   *  silently fail until the user clicks something else. */
+  acceptNextPatient = (id?: string) => {
+    const targetId = id ?? this.pickNextCaseId() ?? this.state.selectedCaseId;
+    const c = getCase(targetId);
+    const clinic = getCaseClinic(targetId);
+    try {
+      ensureAudioContext();
+    } catch {
+      /* SSR / no Web Audio support, let the panel surface the error */
+    }
+    this.markAttempted(targetId);
+    this.set({
+      selectedCaseId: targetId,
+      polyclinic: {
+        ...this.state.polyclinic,
+        clinic: clinic ?? this.state.polyclinic.clinic,
+        patient: toActivePatient(c),
+      },
+      screen: 'encounter',
+      agentRuns: [],
+      coachAlerts: [],
+    });
+  };
+
+  // ── examine flow ───────────────────────────────
+  /** Mutate the seated polyclinic patient. No-op when the bed is empty.
+   *  The mutator builds the next snapshot from the current one. */
+  private updatePolyclinicPatient = (mut: (p: ActivePatient) => ActivePatient) => {
+    const cur = this.state.polyclinic.patient;
+    if (!cur) return;
+    this.set({ polyclinic: { ...this.state.polyclinic, patient: mut(cur) } });
+  };
+
+  /** Order Tests tab: in the polyclinic the result is instant, so we set
+   *  both `orderedTestIds` and `completedTestIds` in one shot. */
+  orderPolyclinicTest = (testId: string) =>
+    this.updatePolyclinicPatient((p) => {
+      if (p.orderedTestIds.includes(testId)) return p;
+      const now = Date.now();
+      return {
+        ...p,
+        orderedTestIds: [...p.orderedTestIds, testId],
+        testOrderedAt: { ...p.testOrderedAt, [testId]: now },
+        completedTestIds: [...p.completedTestIds, testId],
+      };
+    });
+
+  /** Diagnose tab: lock in a diagnosis. Once submitted, options become
+   *  disabled and the prescription tab unlocks. */
+  submitPolyclinicDiagnosis = (dxId: string) =>
+    this.updatePolyclinicPatient((p) =>
+      p.submittedDiagnosisId ? p : { ...p, submittedDiagnosisId: dxId },
+    );
+
+  /** Rx tab: append a prescription line to the patient's record. */
+  addPolyclinicPrescription = (rx: { medicationId: string; dose: string; duration: string }) =>
+    this.updatePolyclinicPatient((p) => ({
+      ...p,
+      prescriptions: [
+        ...(p.prescriptions ?? []),
+        { ...rx, prescribedAt: Date.now() },
+      ],
+    }));
+
+  /** Book (or replace) the seated patient's follow-up. */
+  setPolyclinicFollowUp = (followUp: { inDays: number; reason: string } | undefined) =>
+    this.updatePolyclinicPatient((p) => ({ ...p, followUp }));
+
+  /** Physical exam: mark a body system as examined (start of the exam) and,
+   *  once the backend answers, store its findings. */
+  recordPolyclinicExam = (system: ExamSystem, result?: ExamResult) =>
+    this.updatePolyclinicPatient((p) => {
+      const done = p.examsPerformed ?? [];
+      return {
+        ...p,
+        examsPerformed: done.includes(system) ? done : [...done, system],
+        ...(result ? { examResults: { ...p.examResults, [system]: result } } : {}),
+      };
+    });
+
+  // ── nurse agent run feed ───────────────────────
+  pushAgentRun = (run: NurseRun) =>
+    this.set({ agentRuns: [...this.state.agentRuns, run] });
+
+  updateAgentRun = (id: string, patch: Partial<NurseRun>) =>
+    this.set({
+      agentRuns: this.state.agentRuns.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    });
+
+  clearAgentRuns = () => this.set({ agentRuns: [] });
+
+  // ── mistake coach alerts (Nurse Ruby) ───────────
+  /** Add an alert unless one with the same title is already open for this
+   *  case (the nurse step and the LLM check can spot the same thing). */
+  pushCoachAlert = (alert: CoachAlert) => {
+    const dup = this.state.coachAlerts.some(
+      (a) => a.caseId === alert.caseId && !a.dismissed && a.title.toLowerCase() === alert.title.toLowerCase(),
+    );
+    if (dup || this.state.coachAlerts.some((a) => a.id === alert.id)) return;
+    this.set({ coachAlerts: [...this.state.coachAlerts, alert].slice(-20) });
+  };
+
+  dismissCoachAlert = (id: string) =>
+    this.set({
+      coachAlerts: this.state.coachAlerts.map((a) => (a.id === id ? { ...a, dismissed: true } : a)),
+    });
+
+  // ── OSCE exam mode ─────────────────────────────
+  /** Open the OSCE setup / candidate-instructions screen. */
+  openOsce = () => this.set({ screen: 'osce', viewedEvalHistoryId: null });
+
+  /** Draw a random station from a specialty ('all-specialties' = mixed),
+   *  preferring cases not yet attempted this session. Stays on the
+   *  instructions card until `startOsceStation`. */
+  drawOsceStation = (specialty: ClinicId, candidateName = '', durationMs = OSCE_DURATION_MS) => {
+    const pool = specialty === 'all-specialties' ? CASES : CASES.filter((c) => c.clinic === specialty);
+    if (pool.length === 0) return;
+    const fresh = pool.filter((c) => !this.attemptedCaseIds.has(c.id) && c.id !== this.state.osce?.caseId);
+    const from = fresh.length ? fresh : pool;
+    const pick = from[Math.floor(Math.random() * from.length)];
+    const osce: OsceSession = {
+      specialty,
+      caseId: pick.id,
+      durationMs,
+      candidateName: candidateName.trim(),
+      startedAt: null,
+      endedAt: null,
+      encounter: null,
+      alerts: [],
+      savedId: null,
+    };
+    this.set({ osce, screen: 'osce', viewedEvalHistoryId: null });
+  };
+
+  /** "Start station": the timer starts and the patient is seated. Call
+   *  inside the click handler (warms the AudioContext for voice). */
+  startOsceStation = () => {
+    const o = this.state.osce;
+    if (!o) return;
+    this.set({ osce: { ...o, startedAt: Date.now(), endedAt: null, encounter: null, alerts: [], savedId: null } });
+    this.acceptNextPatient(o.caseId);
+  };
+
+  /** The bell: snapshot the encounter and the silently collected alerts
+   *  before the patient walks out. No-op unless a station is live. */
+  captureOsceEncounter = () => {
+    const s = this.state;
+    if (!isOsceLive(s) || !s.osce) return;
+    const p = s.polyclinic.patient;
+    this.set({
+      osce: {
+        ...s.osce,
+        endedAt: Date.now(),
+        encounter: p,
+        alerts: s.coachAlerts.filter((a) => a.caseId === s.osce?.caseId),
+      },
+    });
+  };
+
+  /** Remember which evalHistory row holds this station's marking. */
+  setOsceSavedId = (id: string) => {
+    const o = this.state.osce;
+    if (o) this.set({ osce: { ...o, savedId: id } });
+  };
+
+  /** Open a saved OSCE marking sheet from debrief history. */
+  viewOsceResult = (historyId: string) => this.set({ viewedEvalHistoryId: historyId, screen: 'osceResult' });
+
+  /** Leave OSCE mode entirely. */
+  exitOsce = (screen: Screen = 'library') => this.set({ osce: null, screen });
+}
+
+/** Default OSCE station length (8 minutes). */
+export const OSCE_DURATION_MS = 8 * 60 * 1000;
+
+/** True while an OSCE station is running for the seated patient: the timer
+ *  has started, the bell hasn't gone, and the patient is the station case.
+ *  The coach hides its alerts and "?" explanations while this holds. */
+export function isOsceLive(s: GameState): boolean {
+  const o = s.osce;
+  return !!o && o.startedAt !== null && o.endedAt === null && s.polyclinic.patient?.case.id === o.caseId;
+}
+
+export const store = new Store();
+
+if (
+  typeof window !== 'undefined' &&
+  (import.meta.env.DEV ||
+    ['localhost', '127.0.0.1'].includes(window.location.hostname))
+) {
+  (window as unknown as { __store: Store }).__store = store;
+}
+
+// ── React bindings (useSyncExternalStore) ────────────────────────
+
+export function useStore<T>(selector: (s: GameState) => T): T {
+  return useSyncExternalStore(store.subscribe, () => selector(store.getState()));
+}
+
+export function useScreen(): Screen {
+  return useStore((s) => s.screen);
+}
+
+/** Nurse Ruby's mistake alerts for the current patient (oldest first). */
+export function useCoachAlerts(): CoachAlert[] {
+  return useStore((s) => s.coachAlerts);
+}
+
+/** Nurse-agent run feed for the current patient (oldest first). */
+export function useAgentRuns(): NurseRun[] {
+  return useStore((s) => s.agentRuns);
+}
+
+/** True while an OSCE station is running (see `isOsceLive`). */
+export function useOsceLive(): boolean {
+  return useStore(isOsceLive);
+}

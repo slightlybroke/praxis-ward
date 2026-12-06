@@ -1,0 +1,1 @@
+"""Praxis Ward backend application."""

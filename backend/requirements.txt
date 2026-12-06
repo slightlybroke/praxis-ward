@@ -1,0 +1,6 @@
+# Praxis Ward backend: FastAPI, Agora voice, Murf speech, and model routes.
+fastapi==0.136.1
+uvicorn==0.46.0
+pydantic==2.13.3
+httpx==0.28.1
+slowapi==0.1.9

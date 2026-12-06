@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { store, useScreen } from '../../game/store';
+import { HAS_CORRIDOR } from '../corridorRoute';
+import { getProfile, openProfileDialog } from '../../game/profile';
+import { ProfileChip } from './ProfileBadge';
+
+// ── Navigation helpers ───────────────────────────────────────────────
+
+/** "Enter the hospital": the 3D corridor when the 3D layer ships its
+ *  screen, otherwise the case library. Call from a click handler. */
+export function enterHospital() {
+  if (!getProfile()) {
+    openProfileDialog(enterHospital);
+    return;
+  }
+  if (HAS_CORRIDOR) store.enterCorridor();
+  else store.setScreen('library');
+}
+
+/** Jump to a section on the landing page from any screen. */
+export function goToLandingSection(id: string) {
+  const scroll = () => document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  if (store.getState().screen === 'home') scroll();
+  else {
+    store.setScreen('home');
+    window.setTimeout(scroll, 60);
+  }
+}
+
+// ── Brand ────────────────────────────────────────────────────────────
+
+/** Approved Praxis Ward doorway monogram. Decorative beside the wordmark. */
+export function BrandMark({ size = 30 }: { size?: number }) {
+  return (
+    <img
+      src="/brand/praxis-ward-icon.png"
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      decoding="async"
+      className="brand-mark"
+    />
+  );
+}
+
+export function Brand({ onClick }: { onClick?: () => void }) {
+  const content = (
+    <>
+      <BrandMark />
+      <span className="brand-word">Praxis Ward</span>
+    </>
+  );
+  if (!onClick) return <span className="brand">{content}</span>;
+  return (
+    <button type="button" className="brand brand-btn" onClick={onClick} aria-label="Praxis Ward home">
+      {content}
+    </button>
+  );
+}
+
+// ── App header ───────────────────────────────────────────────────────
+
+/** Fixed 64px nav. On the landing it starts transparent over the hero and
+ *  turns solid once scrolled; on every page it hides while scrolling down
+ *  and returns on scroll up. */
+export function AppHeader({ overlay = false }: { overlay?: boolean }) {
+  const [solid, setSolid] = useState(!overlay);
+  const [hidden, setHidden] = useState(false);
+  const lastY = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setSolid(!overlay || y > 24);
+      setHidden(y > 160 && y > lastY.current + 4);
+      if (y < lastY.current - 4 || y < 160) setHidden(false);
+      lastY.current = y;
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [overlay]);
+
+  const links: Array<{ label: string; go: () => void }> = [
+    { label: 'How it works', go: () => goToLandingSection('how') },
+    { label: 'Specialties', go: () => goToLandingSection('specialties') },
+    { label: 'OSCE', go: () => goToLandingSection('osce') },
+  ];
+
+  return (
+    <header className={`nav night ${solid ? 'is-solid' : ''} ${hidden ? 'is-hidden' : ''}`}>
+      <div className="nav-inner">
+        <Brand onClick={() => { store.setScreen('home'); window.scrollTo(0, 0); }} />
+        <nav className="nav-links" aria-label="Main">
+          {links.map((l) => (
+            <button
+              key={l.label}
+              type="button"
+              className="nav-link"
+              onClick={l.go}
+            >
+              {l.label}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-end">
+          <ProfileChip />
+          <button type="button" className="btn btn-primary btn-sm nav-cta" onClick={enterHospital}>
+            Enter the hospital
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** 3px route-progress line that steps across on every screen change. */
+export function RouteProgress() {
+  const screen = useScreen();
+  const [run, setRun] = useState(0);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setRun((r) => r + 1);
+  }, [screen]);
+  if (run === 0) return null;
+  return <div key={run} className="route-progress" aria-hidden="true" />;
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+/** Shared reduced-motion check for JS-driven animation. */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}

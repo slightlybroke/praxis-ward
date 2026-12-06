@@ -1,0 +1,1369 @@
+/**
+ * Medication catalog for the polyclinic prescription workflow.
+ *
+ * Each entry lists the diagnosis IDs (from `polyclinicPatients.ts` /
+ * `patients.ts`) for which the drug is clinically appropriate, plus an
+ * explicit contraindications list when the drug would be dangerous or
+ * medically inappropriate.  Grading uses these lists to award bonuses for
+ * correct prescribing and penalties for wrong/dangerous choices.
+ *
+ * This is a TRAINING catalogue, doses and indications reflect common
+ * real-world outpatient practice but must NOT be used as clinical guidance
+ * outside the simulator.
+ */
+
+import type { ClinicId } from '../game/clinic';
+
+/**
+ * High-level therapeutic category used to group the prescription pad.
+ * Finer-grained `class` (e.g. "SSRI", "ACE inhibitor") nests under this.
+ */
+export type MedicationCategory =
+  | 'antibiotic'
+  | 'antiviral'
+  | 'antifungal'
+  | 'cardiovascular'
+  | 'antiplatelet-anticoagulant'
+  | 'lipid-lowering'
+  | 'endocrine'
+  | 'analgesic'
+  | 'gastrointestinal'
+  | 'respiratory'
+  | 'allergy'
+  | 'neurology'
+  | 'psychiatry'
+  | 'rheumatology'
+  | 'dermatology'
+  | 'ophthalmic'
+  | 'urology'
+  | 'obgyn'
+  | 'hematology-nutrition'
+  | 'emergency'
+  | 'dental-oral';
+
+export interface Medication {
+  id: string;
+  name: string;
+  form: 'tablet' | 'capsule' | 'solution' | 'cream' | 'spray' | 'injection';
+  category: MedicationCategory;
+  class: string;
+  defaultDose: string;
+  defaultDuration: string;
+  /** Diagnosis IDs for which this drug is an appropriate outpatient choice. */
+  indications: string[];
+  /** Diagnosis IDs where this drug is explicitly wrong / dangerous. */
+  contraindications?: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/*  Catalog                                                            */
+/* ------------------------------------------------------------------ */
+
+export const MEDICATIONS: Medication[] = [
+  // ─────────── Antibiotics ───────────
+  {
+    id: 'amoxicillin-clavulanate-1g',
+    name: 'Amoxicillin/Clavulanate 1g',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Penicillin + β-lactamase inhibitor',
+    defaultDose: '1 tab, 2×1, PO (child: suspension, 45 mg/kg/day amoxicillin component in 2 doses; AOM 80-90 mg/kg/day)',
+    defaultDuration: '7 days',
+    indications: ['acute-sinusitis-bacterial', 'acute-otitis-media-child', 'community-acquired-pna', 'pneumonia'],
+    contraindications: ['drug-allergy-penicillin', 'viral-uri', 'viral-gastroenteritis'],
+  },
+  {
+    id: 'azithromycin-500',
+    name: 'Azithromycin 500mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Macrolide antibiotic',
+    defaultDose: '1 tab, 1×1, PO (3 days; enteric fever: 1 tab 2×1 for 7 days)',
+    defaultDuration: '5 days',
+    indications: ['community-acquired-pna', 'pneumonia', 'pid-outpatient'],
+    contraindications: ['viral-uri'],
+  },
+  {
+    id: 'ciprofloxacin-500',
+    name: 'Ciprofloxacin 500mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Fluoroquinolone antibiotic',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '7 days',
+    indications: ['recurrent-uti-female', 'uti', 'pyelonephritis', 'prostatitis-chronic'],
+    contraindications: ['viral-uri', 'viral-gastroenteritis', 'atopic-dermatitis'],
+  },
+  {
+    id: 'cefuroxime-500',
+    name: 'Cefuroxime Axetil 500mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: '2nd-gen cephalosporin',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '7 days',
+    indications: ['acute-sinusitis-bacterial', 'community-acquired-pna'],
+  },
+  {
+    id: 'doxycycline-100',
+    name: 'Doxycycline 100mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Tetracycline antibiotic',
+    defaultDose: '1 tab, 2×1, PO (child: 2.2 mg/kg/dose 2×1, max 100 mg/dose; any age for rickettsial disease, 7 days)',
+    defaultDuration: '14 days',
+    indications: ['acne-vulgaris', 'rosacea', 'lyme-disease', 'pid-outpatient', 'community-acquired-pna'],
+    contraindications: ['normal-pregnancy-2nd-tri', 'gestational-dm'],
+  },
+  {
+    id: 'penicillin-v-500',
+    name: 'Penicillin V 500mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Natural penicillin',
+    defaultDose: '1 tab, 4×1, PO (child 1-5 y: 125 mg 4×1; 6-11 y: 250 mg 4×1; 10 days)',
+    defaultDuration: '10 days',
+    indications: ['strep-pharyngitis-child'],
+    contraindications: ['drug-allergy-penicillin', 'viral-uri'],
+  },
+  {
+    id: 'metronidazole-500',
+    name: 'Metronidazole 500mg',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Nitroimidazole antibiotic',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '7 days',
+    indications: ['pid-outpatient'],
+    contraindications: ['alcohol-use-disorder'],
+  },
+  {
+    id: 'nitrofurantoin-100',
+    name: 'Nitrofurantoin 100mg',
+    form: 'capsule',
+    category: 'antibiotic',
+    class: 'Urinary antibiotic',
+    defaultDose: '1 cap, 2×1, PO',
+    defaultDuration: '5 days',
+    indications: ['uti-uncomplicated', 'recurrent-uti-female', 'uti'],
+    contraindications: ['ckd-stage3a', 'pyelonephritis', 'diabetic-nephropathy'],
+  },
+  {
+    id: 'tmp-smx-ds',
+    name: 'Trimethoprim/Sulfamethoxazole DS',
+    form: 'tablet',
+    category: 'antibiotic',
+    class: 'Folate-antagonist antibiotic',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '5 days',
+    indications: ['uti-uncomplicated', 'recurrent-uti-female', 'prostatitis-chronic'],
+    contraindications: ['ckd-stage3a', 'normal-pregnancy-2nd-tri'],
+  },
+  {
+    id: 'acyclovir-800',
+    name: 'Acyclovir 800mg',
+    form: 'tablet',
+    category: 'antiviral',
+    class: 'Antiviral (nucleoside analog)',
+    defaultDose: '1 tab, 5×1, PO (HSV keratitis: 400 mg 5×1, 7-10 days; child varicella: 20 mg/kg 4×1, max 800 mg/dose, 5 days; CrCl <25: reduce)',
+    defaultDuration: '7 days',
+    indications: ['shingles', 'varicella'],
+  },
+
+  // ─────────── Antihypertensives ───────────
+  {
+    id: 'amlodipine-5',
+    name: 'Amlodipine 5mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Calcium channel blocker',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['essential-hypertension', 'htn-uncontrolled', 'stable-angina', 'renal-artery-stenosis'],
+    contraindications: ['orthostatic-hypotension'],
+  },
+  {
+    id: 'ramipril-5',
+    name: 'Ramipril 5mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'ACE inhibitor',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['essential-hypertension', 'htn-uncontrolled', 'chf-nyha2', 'chf', 'diabetic-nephropathy', 'type2-diabetes', 'type2-dm-uncontrolled'],
+    contraindications: [
+      'hereditary-angioedema',
+      'angioedema-ace',
+      'renal-artery-stenosis',
+      'normal-pregnancy-2nd-tri',
+      'aki-pre-renal',
+    ],
+  },
+  {
+    id: 'losartan-50',
+    name: 'Losartan 50mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Angiotensin-receptor blocker',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['essential-hypertension', 'htn-uncontrolled', 'diabetic-nephropathy', 'chf-nyha2'],
+    contraindications: ['normal-pregnancy-2nd-tri', 'aki-pre-renal'],
+  },
+  {
+    id: 'metoprolol-50',
+    name: 'Metoprolol Succinate 50mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Cardioselective β-blocker',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['paroxysmal-afib', 'stable-angina', 'chf-nyha2', 'chf', 'ventricular-pvcs', 'hcm', 'essential-hypertension', 'htn-uncontrolled'],
+    contraindications: ['asthma-chronic', 'asthma-allergic'],
+  },
+  {
+    id: 'bisoprolol-5',
+    name: 'Bisoprolol 5mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Cardioselective β-blocker',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['chf-nyha2', 'chf', 'paroxysmal-afib', 'stable-angina', 'essential-hypertension'],
+    contraindications: ['asthma-chronic', 'asthma-allergic'],
+  },
+  {
+    id: 'hctz-25',
+    name: 'Hydrochlorothiazide 25mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Thiazide diuretic',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['essential-hypertension', 'htn-uncontrolled'],
+    contraindications: ['gout'],
+  },
+  {
+    id: 'indapamide-15',
+    name: 'Indapamide SR 1.5mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Thiazide-like diuretic',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['essential-hypertension', 'htn-uncontrolled'],
+    contraindications: ['gout'],
+  },
+  {
+    id: 'spironolactone-25',
+    name: 'Spironolactone 25mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Aldosterone antagonist',
+    defaultDose: '1 tab, 1×1, PO (child: 1-3 mg/kg/day in 1-2 doses)',
+    defaultDuration: 'ongoing',
+    indications: ['chf-nyha2', 'chf', 'htn-uncontrolled'],
+    contraindications: ['ckd-stage3a', 'aki-pre-renal'],
+  },
+
+  // ─────────── Antidiabetics ───────────
+  {
+    id: 'metformin-500',
+    name: 'Metformin 500mg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Biguanide',
+    defaultDose: '1 tab, 2×1, PO (with food)',
+    defaultDuration: 'ongoing',
+    indications: ['type2-diabetes', 'type2-dm-uncontrolled', 'pcos', 'gestational-dm'],
+    contraindications: ['aki-pre-renal', 'type1-dm-new'],
+  },
+  {
+    id: 'gliclazide-30',
+    name: 'Gliclazide MR 30mg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Sulfonylurea',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['type2-diabetes', 'type2-dm-uncontrolled'],
+    contraindications: ['type1-dm-new', 'hypoglycemia'],
+  },
+  {
+    id: 'empagliflozin-10',
+    name: 'Empagliflozin 10mg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'SGLT2 inhibitor',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['type2-diabetes', 'type2-dm-uncontrolled', 'chf-nyha2', 'chf', 'diabetic-nephropathy'],
+    contraindications: ['type1-dm-new', 'aki-pre-renal'],
+  },
+  {
+    id: 'insulin-glargine',
+    name: 'Insulin Glargine (basal)',
+    form: 'injection',
+    category: 'endocrine',
+    class: 'Long-acting basal insulin',
+    defaultDose: '10 IU at night SC',
+    defaultDuration: 'ongoing',
+    indications: ['type1-dm-new', 'type2-dm-uncontrolled', 'gestational-dm', 'diabetic-nephropathy'],
+  },
+  {
+    id: 'insulin-aspart',
+    name: 'Insulin Aspart (bolus)',
+    form: 'injection',
+    category: 'endocrine',
+    class: 'Rapid-acting prandial insulin',
+    defaultDose: '4-6 IU before meal SC',
+    defaultDuration: 'ongoing',
+    indications: ['type1-dm-new', 'type2-dm-uncontrolled'],
+  },
+
+  // ─────────── Analgesics / NSAIDs ───────────
+  {
+    id: 'paracetamol-500',
+    name: 'Paracetamol 500mg',
+    form: 'tablet',
+    category: 'analgesic',
+    class: 'Analgesic / antipyretic',
+    defaultDose: '1-2 tb, 3×1, PO (child: 15 mg/kg/dose every 4-6 h as syrup, max 60 mg/kg/day)',
+    defaultDuration: '5 days',
+    indications: ['tension-headache', 'migraine-without-aura', 'osteoarthritis-knee', 'hip-oa-moderate', 'viral-uri', 'viral-gastroenteritis', 'febrile-seizure', 'hand-foot-mouth', 'varicella', 'influenza', 'lateral-epicondylitis', 'tmj-dysfunction'],
+    contraindications: ['alcoholic-hepatitis'],
+  },
+  {
+    id: 'ibuprofen-400',
+    name: 'Ibuprofen 400mg',
+    form: 'tablet',
+    category: 'analgesic',
+    class: 'NSAID',
+    defaultDose: '1 tab, 3×1, PO',
+    defaultDuration: '5 days',
+    indications: ['tension-headache', 'migraine-without-aura', 'osteoarthritis-knee', 'hip-oa-moderate', 'lateral-epicondylitis', 'pericarditis'],
+    contraindications: [
+      'peptic-ulcer-disease',
+      'ckd-stage3a',
+      'chf-nyha2',
+      'gerd',
+      'aki-pre-renal',
+      'asthma-allergic',
+    ],
+  },
+  {
+    id: 'naproxen-500',
+    name: 'Naproxen 500mg',
+    form: 'tablet',
+    category: 'analgesic',
+    class: 'NSAID',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '10 days',
+    indications: ['osteoarthritis-knee', 'hip-oa-moderate', 'migraine-without-aura', 'pericarditis'],
+    contraindications: ['peptic-ulcer-disease', 'ckd-stage3a', 'chf-nyha2', 'gerd'],
+  },
+  {
+    id: 'diclofenac-75',
+    name: 'Diclofenac 75mg',
+    form: 'tablet',
+    category: 'analgesic',
+    class: 'NSAID',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '7 days',
+    indications: ['nephrolithiasis-recurrent', 'kidney-stone', 'gallstones-biliary-colic', 'gallstones-cholelithiasis', 'sciatica-l5'],
+    contraindications: ['peptic-ulcer-disease', 'ckd-stage3a'],
+  },
+  {
+    id: 'tramadol-50',
+    name: 'Tramadol 50mg',
+    form: 'capsule',
+    category: 'analgesic',
+    class: 'Weak opioid analgesic',
+    defaultDose: '1 cap, 3×1, PO',
+    defaultDuration: '5 days',
+    indications: ['hip-oa-moderate', 'osteoarthritis-knee', 'sciatica-l5'],
+    contraindications: [
+      'mdd-moderate',
+      'ptsd',
+      'alcohol-use-disorder',
+      'insomnia-chronic',
+      'epilepsy',
+    ],
+  },
+  {
+    id: 'colchicine-05',
+    name: 'Colchicine 0.5mg',
+    form: 'tablet',
+    category: 'analgesic',
+    class: 'Anti-gout agent',
+    defaultDose: '1 tab,2-3×1, PO',
+    defaultDuration: '7 days',
+    indications: ['pericarditis'],
+    contraindications: ['ckd-stage3a'],
+  },
+
+  // ─────────── PPIs / antacids / GI ───────────
+  {
+    id: 'pantoprazole-40',
+    name: 'Pantoprazole 40mg',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: 'Proton pump inhibitor',
+    defaultDose: '1 tab, 1×1, PO (30 min before breakfast)',
+    defaultDuration: '8 weeks',
+    indications: ['gerd', 'peptic-ulcer-disease', 'laryngopharyngeal-reflux', 'eosinophilic-esophagitis'],
+  },
+  {
+    id: 'esomeprazole-40',
+    name: 'Esomeprazole 40mg',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: 'Proton pump inhibitor',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: '8 weeks',
+    indications: ['gerd', 'peptic-ulcer-disease', 'laryngopharyngeal-reflux'],
+  },
+  {
+    id: 'famotidine-40',
+    name: 'Famotidine 40mg',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: 'H2 receptor antagonist',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: '4 weeks',
+    indications: ['gerd', 'peptic-ulcer-disease'],
+  },
+  {
+    id: 'loperamide-2',
+    name: 'Loperamide 2mg',
+    form: 'capsule',
+    category: 'gastrointestinal',
+    class: 'Opioid-receptor antidiarrheal',
+    defaultDose: '1-2 caps at onset, then 1 cap after each bowel movement',
+    defaultDuration: '2 days',
+    indications: ['viral-gastroenteritis'],
+    contraindications: ['crohns-disease', 'ulcerative-colitis', 'ibs-c'],
+  },
+  {
+    id: 'ondansetron-8',
+    name: 'Ondansetron 8mg',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: '5-HT3 antagonist',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: '3 days',
+    indications: ['viral-gastroenteritis', 'migraine-without-aura'],
+  },
+  {
+    id: 'metoclopramide-10',
+    name: 'Metoclopramide 10mg',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: 'Dopamine antagonist antiemetic',
+    defaultDose: '1 tab, 3×1, PO',
+    defaultDuration: '5 days',
+    indications: ['viral-gastroenteritis', 'migraine-without-aura'],
+    contraindications: ['idiopathic-parkinsons-early', 'essential-tremor'],
+  },
+  {
+    id: 'lactulose-syrup',
+    name: 'Lactulose Syrup',
+    form: 'solution',
+    category: 'gastrointestinal',
+    class: 'Osmotic laxative',
+    defaultDose: '15 mL, 2×1, PO (child 1-4 y: 2.5-10 mL 2×1; 5-17 y: 5-20 mL 2×1)',
+    defaultDuration: '14 days',
+    indications: ['constipation-functional', 'hemorrhoids', 'hemorrhoids-grade2'],
+  },
+  {
+    id: 'mesalazine-1g',
+    name: 'Mesalazine 1g',
+    form: 'tablet',
+    category: 'gastrointestinal',
+    class: '5-ASA',
+    defaultDose: '1 tab, 3×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['ulcerative-colitis', 'crohns-disease'],
+  },
+
+  // ─────────── Antihistamines ───────────
+  {
+    id: 'cetirizine-10',
+    name: 'Cetirizine 10mg',
+    form: 'tablet',
+    category: 'allergy',
+    class: '2nd-gen H1 antihistamine',
+    defaultDose: '1 tab, 1×1, PO (child 2-5 y: 2.5 mg 2×1; 6-11 y: 5 mg 2×1 as syrup)',
+    defaultDuration: '30 days',
+    indications: ['allergic-rhinitis-seasonal', 'allergic-rhinitis-ent', 'allergic-rhinitis-asthma', 'urticaria-chronic', 'atopic-dermatitis', 'atopic-dermatitis-child', 'contact-dermatitis'],
+  },
+  {
+    id: 'levocetirizine-5',
+    name: 'Levocetirizine 5mg',
+    form: 'tablet',
+    category: 'allergy',
+    class: '2nd-gen H1 antihistamine',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: '30 days',
+    indications: ['allergic-rhinitis-seasonal', 'allergic-rhinitis-ent', 'urticaria-chronic'],
+  },
+  {
+    id: 'desloratadine-5',
+    name: 'Desloratadine 5mg',
+    form: 'tablet',
+    category: 'allergy',
+    class: '2nd-gen H1 antihistamine',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: '30 days',
+    indications: ['allergic-rhinitis-seasonal', 'urticaria-chronic'],
+  },
+  {
+    id: 'fexofenadine-180',
+    name: 'Fexofenadine 180mg',
+    form: 'tablet',
+    category: 'allergy',
+    class: '2nd-gen H1 antihistamine',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: '30 days',
+    indications: ['allergic-rhinitis-seasonal', 'allergic-rhinitis-ent', 'urticaria-chronic'],
+  },
+
+  // ─────────── Asthma / COPD ───────────
+  {
+    id: 'salbutamol-inh',
+    name: 'Salbutamol Inhaler 100mcg',
+    form: 'spray',
+    category: 'respiratory',
+    class: 'Short-acting β2 agonist',
+    defaultDose: '2 puffs, as needed (exacerbation, adult or child 6-11 y: 4-10 puffs via spacer every 20 min for 1 h)',
+    defaultDuration: 'ongoing',
+    indications: ['asthma-chronic', 'pediatric-asthma-exacerbation', 'asthma-exacerbation', 'copd-gold2', 'chronic-bronchitis'],
+  },
+  {
+    id: 'budesonide-inh',
+    name: 'Budesonide Inhaler 200mcg',
+    form: 'spray',
+    category: 'respiratory',
+    class: 'Inhaled corticosteroid',
+    defaultDose: '2 puff, 2×1 (child 6-11 y: 200-400 mcg/day via spacer)',
+    defaultDuration: 'ongoing',
+    indications: ['asthma-chronic', 'pediatric-asthma-exacerbation', 'allergic-rhinitis-asthma'],
+  },
+  {
+    id: 'formoterol-budesonide-inh',
+    name: 'Formoterol/Budesonide Inhaler',
+    form: 'spray',
+    category: 'respiratory',
+    class: 'LABA + ICS',
+    defaultDose: '2 puff, 2×1',
+    defaultDuration: 'ongoing',
+    indications: ['asthma-chronic', 'copd-gold2'],
+  },
+  {
+    id: 'tiotropium-inh',
+    name: 'Tiotropium Inhaler 18mcg',
+    form: 'spray',
+    category: 'respiratory',
+    class: 'Long-acting muscarinic antagonist',
+    defaultDose: '1 inh, 1×1',
+    defaultDuration: 'ongoing',
+    indications: ['copd-gold2', 'chronic-bronchitis'],
+  },
+  {
+    id: 'montelukast-10',
+    name: 'Montelukast 10mg',
+    form: 'tablet',
+    category: 'respiratory',
+    class: 'Leukotriene receptor antagonist',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['asthma-chronic', 'allergic-rhinitis-asthma', 'allergic-rhinitis-seasonal'],
+  },
+  {
+    id: 'fluticasone-nasal',
+    name: 'Fluticasone Nasal Spray',
+    form: 'spray',
+    category: 'respiratory',
+    class: 'Intranasal corticosteroid',
+    defaultDose: '2 puffs each nostril, 1×1',
+    defaultDuration: 'ongoing',
+    indications: ['allergic-rhinitis-seasonal', 'allergic-rhinitis-ent', 'allergic-rhinitis-asthma'],
+  },
+
+  // ─────────── Thyroid ───────────
+  {
+    id: 'levothyroxine-50',
+    name: 'Levothyroxine 50mcg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Thyroid hormone',
+    defaultDose: '1 tab, 1×1, PO, on empty stomach',
+    defaultDuration: 'ongoing',
+    indications: ['hypothyroidism-hashimoto'],
+    contraindications: ['graves-disease'],
+  },
+  {
+    id: 'methimazole-5',
+    name: 'Methimazole 5mg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Antithyroid (thioamide)',
+    defaultDose: '2 tb, 3×1, PO',
+    defaultDuration: '18 months',
+    indications: ['graves-disease'],
+    contraindications: ['hypothyroidism-hashimoto'],
+  },
+  {
+    id: 'propylthiouracil-50',
+    name: 'Propylthiouracil 50mg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Antithyroid (thioamide)',
+    defaultDose: '2 tb, 3×1, PO',
+    defaultDuration: '12 months',
+    indications: ['graves-disease'],
+    contraindications: ['hypothyroidism-hashimoto'],
+  },
+
+  // ─────────── Statins / Lipids ───────────
+  {
+    id: 'atorvastatin-20',
+    name: 'Atorvastatin 20mg',
+    form: 'tablet',
+    category: 'lipid-lowering',
+    class: 'HMG-CoA reductase inhibitor',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'type2-diabetes', 'type2-dm-uncontrolled', 'diabetic-nephropathy', 'essential-hypertension'],
+    contraindications: ['statin-myalgia', 'chronic-hepatitis-b', 'chronic-hepatitis-c'],
+  },
+  {
+    id: 'rosuvastatin-10',
+    name: 'Rosuvastatin 10mg',
+    form: 'tablet',
+    category: 'lipid-lowering',
+    class: 'HMG-CoA reductase inhibitor',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'type2-diabetes', 'essential-hypertension'],
+    contraindications: ['statin-myalgia'],
+  },
+  {
+    id: 'simvastatin-20',
+    name: 'Simvastatin 20mg',
+    form: 'tablet',
+    category: 'lipid-lowering',
+    class: 'HMG-CoA reductase inhibitor',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'type2-diabetes'],
+    contraindications: ['statin-myalgia'],
+  },
+  {
+    id: 'ezetimibe-10',
+    name: 'Ezetimibe 10mg',
+    form: 'tablet',
+    category: 'lipid-lowering',
+    class: 'Cholesterol absorption inhibitor',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'type2-diabetes'],
+  },
+
+  // ─────────── Cardiology (other) ───────────
+  {
+    id: 'aspirin-100',
+    name: 'Aspirin 100mg',
+    form: 'tablet',
+    category: 'antiplatelet-anticoagulant',
+    class: 'Antiplatelet',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'stemi', 'ischemic-stroke'],
+    contraindications: ['peptic-ulcer-disease', 'hemorrhagic-stroke', 'warfarin-bleeding-workup'],
+  },
+  {
+    id: 'clopidogrel-75',
+    name: 'Clopidogrel 75mg',
+    form: 'tablet',
+    category: 'antiplatelet-anticoagulant',
+    class: 'Antiplatelet (P2Y12 inhibitor)',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina', 'stemi', 'ischemic-stroke'],
+    contraindications: ['peptic-ulcer-disease', 'hemorrhagic-stroke'],
+  },
+  {
+    id: 'apixaban-5',
+    name: 'Apixaban 5mg',
+    form: 'tablet',
+    category: 'antiplatelet-anticoagulant',
+    class: 'Direct oral anticoagulant (Xa)',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['paroxysmal-afib'],
+    contraindications: ['peptic-ulcer-disease', 'hemorrhagic-stroke', 'warfarin-bleeding-workup'],
+  },
+  {
+    id: 'nitroglycerin-sl',
+    name: 'Nitroglycerin Sublingual 0.4mg',
+    form: 'spray',
+    category: 'cardiovascular',
+    class: 'Nitrate',
+    defaultDose: '1 puff sublingual, as needed',
+    defaultDuration: 'ongoing',
+    indications: ['stable-angina'],
+  },
+  {
+    id: 'furosemide-40',
+    name: 'Furosemide 40mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Loop diuretic',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['chf-nyha2', 'chf'],
+    contraindications: ['aki-pre-renal', 'orthostatic-hypotension'],
+  },
+
+  // ─────────── Antidepressants / anxiolytics ───────────
+  {
+    id: 'sertraline-50',
+    name: 'Sertraline 50mg',
+    form: 'tablet',
+    category: 'psychiatry',
+    class: 'SSRI',
+    defaultDose: '1 tab, 1×1, PO (morning)',
+    defaultDuration: 'ongoing',
+    indications: ['mdd-moderate', 'generalized-anxiety', 'panic-disorder'],
+    contraindications: ['bipolar-2-hypomanic', 'bipolar-1'],
+  },
+  {
+    id: 'escitalopram-10',
+    name: 'Escitalopram 10mg',
+    form: 'tablet',
+    category: 'psychiatry',
+    class: 'SSRI',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['mdd-moderate', 'generalized-anxiety', 'panic-disorder'],
+    contraindications: ['bipolar-2-hypomanic', 'bipolar-1'],
+  },
+  {
+    id: 'fluoxetine-20',
+    name: 'Fluoxetine 20mg',
+    form: 'capsule',
+    category: 'psychiatry',
+    class: 'SSRI',
+    defaultDose: '1 cap, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['mdd-moderate', 'panic-disorder'],
+    contraindications: ['bipolar-2-hypomanic'],
+  },
+  {
+    id: 'mirtazapine-30',
+    name: 'Mirtazapine 30mg',
+    form: 'tablet',
+    category: 'psychiatry',
+    class: 'Atypical antidepressant',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['mdd-moderate', 'insomnia-chronic'],
+  },
+  {
+    id: 'lorazepam-1',
+    name: 'Lorazepam 1mg',
+    form: 'tablet',
+    category: 'psychiatry',
+    class: 'Benzodiazepine',
+    defaultDose: '1 tab, as needed (max 3×/day)',
+    defaultDuration: '14 days',
+    indications: ['generalized-anxiety', 'panic-disorder'],
+    contraindications: [
+      'alcohol-use-disorder',
+      'obstructive-sleep-apnea',
+      'insomnia-chronic',
+      'copd-gold2',
+    ],
+  },
+  {
+    id: 'zolpidem-10',
+    name: 'Zolpidem 10mg',
+    form: 'tablet',
+    category: 'psychiatry',
+    class: 'Non-benzodiazepine hypnotic',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: '14 days',
+    indications: ['insomnia-chronic'],
+    contraindications: ['obstructive-sleep-apnea', 'alcohol-use-disorder'],
+  },
+
+  // ─────────── Migraine / Neuro ───────────
+  {
+    id: 'propranolol-40',
+    name: 'Propranolol 40mg',
+    form: 'tablet',
+    category: 'cardiovascular',
+    class: 'Non-selective β-blocker',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['migraine-without-aura', 'essential-tremor', 'graves-disease'],
+    contraindications: ['asthma-chronic', 'asthma-allergic', 'copd-gold2'],
+  },
+  {
+    id: 'topiramate-50',
+    name: 'Topiramate 50mg',
+    form: 'tablet',
+    category: 'neurology',
+    class: 'Antiepileptic / migraine prophylaxis',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['migraine-without-aura', 'cluster-headache', 'epilepsy'],
+    contraindications: ['nephrolithiasis-recurrent'],
+  },
+  {
+    id: 'sumatriptan-50',
+    name: 'Sumatriptan 50mg',
+    form: 'tablet',
+    category: 'neurology',
+    class: '5-HT1B/1D agonist (triptan)',
+    defaultDose: '1 tab at onset',
+    defaultDuration: 'as needed',
+    indications: ['migraine-without-aura'],
+    contraindications: ['stable-angina', 'stemi', 'ischemic-stroke', 'htn-uncontrolled'],
+  },
+  {
+    id: 'amitriptyline-25',
+    name: 'Amitriptyline 25mg',
+    form: 'tablet',
+    category: 'neurology',
+    class: 'Tricyclic antidepressant',
+    defaultDose: '1 tab, at night, PO',
+    defaultDuration: 'ongoing',
+    indications: ['tension-headache', 'migraine-without-aura', 'fibromyalgia', 'insomnia-chronic'],
+    contraindications: ['bph-moderate', 'primary-open-angle-glaucoma'],
+  },
+  {
+    id: 'gabapentin-300',
+    name: 'Gabapentin 300mg',
+    form: 'capsule',
+    category: 'neurology',
+    class: 'Anticonvulsant / neuropathic',
+    defaultDose: '1 cap, 3×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['trigeminal-neuralgia', 'fibromyalgia', 'shingles'],
+  },
+  {
+    id: 'carbamazepine-200',
+    name: 'Carbamazepine 200mg',
+    form: 'tablet',
+    category: 'neurology',
+    class: 'Anticonvulsant',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['trigeminal-neuralgia', 'epilepsy'],
+  },
+  {
+    id: 'levodopa-carbidopa',
+    name: 'Levodopa/Carbidopa 100/25',
+    form: 'tablet',
+    category: 'neurology',
+    class: 'Dopamine precursor',
+    defaultDose: '1 tab, 3×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['idiopathic-parkinsons-early'],
+  },
+  {
+    id: 'prednisone-burst',
+    name: 'Prednisone 1mg/kg',
+    form: 'tablet',
+    category: 'endocrine',
+    class: 'Systemic corticosteroid',
+    defaultDose: 'Gradual taper, start 60mg/day (asthma: 40-50 mg 1×1 for 5 days, no taper; child: 1-2 mg/kg/day, max 40 mg, 3-5 days; PMR: 15 mg/day)',
+    defaultDuration: '10 days',
+    indications: ['bells-palsy', 'cluster-headache', 'polymyalgia-rheumatica', 'asthma-exacerbation', 'pediatric-asthma-exacerbation', 'sarcoidosis-stage2', 'ulcerative-colitis', 'crohns-disease', 'sle'],
+    contraindications: ['peptic-ulcer-disease', 'type2-dm-uncontrolled'],
+  },
+
+  // ─────────── Dermatology ───────────
+  {
+    id: 'hydrocortisone-1-cr',
+    name: 'Hydrocortisone 1% Cream',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical corticosteroid (low potency)',
+    defaultDose: 'To affected area 2×/day',
+    defaultDuration: '14 days',
+    indications: ['atopic-dermatitis', 'atopic-dermatitis-child', 'contact-dermatitis', 'seborrheic-dermatitis'],
+  },
+  {
+    id: 'mometasone-01-cr',
+    name: 'Mometasone 0.1% Cream',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical corticosteroid (mid-potency)',
+    defaultDose: 'To affected area 1×/day',
+    defaultDuration: '14 days',
+    indications: ['atopic-dermatitis', 'contact-dermatitis', 'plaque-psoriasis', 'psoriasis-guttate', 'alopecia-areata'],
+  },
+  {
+    id: 'clotrimazole-1-cr',
+    name: 'Clotrimazole 1% Cream',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical azole antifungal',
+    defaultDose: 'To affected area 2×/day',
+    defaultDuration: '14 days',
+    indications: ['tinea-corporis'],
+  },
+  {
+    id: 'adapalene-01-gel',
+    name: 'Adapalene 0.1% Gel',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical retinoid',
+    defaultDose: 'To face at night',
+    defaultDuration: 'ongoing',
+    indications: ['acne-vulgaris'],
+    contraindications: ['normal-pregnancy-2nd-tri', 'gestational-dm'],
+  },
+  {
+    id: 'benzoyl-peroxide-5',
+    name: 'Benzoyl Peroxide 5% Gel',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical keratolytic',
+    defaultDose: 'To face at night',
+    defaultDuration: 'ongoing',
+    indications: ['acne-vulgaris'],
+  },
+  {
+    id: 'metronidazole-gel',
+    name: 'Metronidazole 0.75% Gel',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical antibacterial',
+    defaultDose: 'To affected area 2×/day',
+    defaultDuration: '30 days',
+    indications: ['rosacea'],
+  },
+  {
+    id: 'tacrolimus-01-oint',
+    name: 'Tacrolimus 0.1% Ointment',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical calcineurin inhibitor',
+    defaultDose: 'To affected area 2×/day',
+    defaultDuration: 'ongoing',
+    indications: ['atopic-dermatitis'],
+  },
+  {
+    id: 'calcipotriol-oint',
+    name: 'Calcipotriol Ointment',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical vitamin D analog',
+    defaultDose: 'To affected plaques 2×/day',
+    defaultDuration: 'ongoing',
+    indications: ['plaque-psoriasis', 'psoriasis-guttate'],
+  },
+  {
+    id: 'permethrin-5-cream',
+    name: 'Permethrin 5% Cream',
+    form: 'cream',
+    category: 'dermatology',
+    class: 'Topical scabicide',
+    defaultDose: 'Whole body 8-14 hrs',
+    defaultDuration: 'single dose',
+    indications: ['scabies'],
+  },
+  {
+    id: 'ketoconazole-shampoo',
+    name: 'Ketoconazole 2% Shampoo',
+    form: 'solution',
+    category: 'dermatology',
+    class: 'Topical azole antifungal',
+    defaultDose: '2× per week',
+    defaultDuration: 'ongoing',
+    indications: ['seborrheic-dermatitis'],
+  },
+
+  // ─────────── Urology ───────────
+  {
+    id: 'tamsulosin-04',
+    name: 'Tamsulosin 0.4mg',
+    form: 'capsule',
+    category: 'urology',
+    class: 'α1-adrenergic blocker',
+    defaultDose: '1 cap, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['nephrolithiasis-recurrent'],
+    contraindications: ['orthostatic-hypotension'],
+  },
+
+  // ─────────── Rheumatology / bone ───────────
+  {
+    id: 'methotrexate-15',
+    name: 'Methotrexate 15mg',
+    form: 'tablet',
+    category: 'rheumatology',
+    class: 'DMARD',
+    defaultDose: '1 tab, once weekly, PO',
+    defaultDuration: 'ongoing',
+    indications: ['plaque-psoriasis', 'crohns-disease', 'sle'],
+    contraindications: ['chronic-hepatitis-b', 'chronic-hepatitis-c'],
+  },
+  {
+    id: 'hydroxychloroquine-200',
+    name: 'Hydroxychloroquine 200mg',
+    form: 'tablet',
+    category: 'rheumatology',
+    class: 'Antimalarial DMARD',
+    defaultDose: '1 tab, 1-2×1, PO (max 5 mg/kg/day actual body weight)',
+    defaultDuration: 'ongoing',
+    indications: ['sle'],
+  },
+  {
+    id: 'alendronate-70',
+    name: 'Alendronate 70mg',
+    form: 'tablet',
+    category: 'rheumatology',
+    class: 'Bisphosphonate',
+    defaultDose: '1 tab, once weekly, on empty stomach',
+    defaultDuration: 'ongoing',
+    indications: ['osteoporosis-postmenopausal'],
+    contraindications: ['gerd', 'peptic-ulcer-disease'],
+  },
+  {
+    id: 'calcium-vitd',
+    name: 'Calcium 500 + Vit D3 1000IU',
+    form: 'tablet',
+    category: 'hematology-nutrition',
+    class: 'Mineral / vitamin',
+    defaultDose: '1 tab, 2×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['osteoporosis-postmenopausal', 'vit-d-deficiency'],
+  },
+
+  // ─────────── Vitamins / hematinics ───────────
+  {
+    id: 'ferrous-sulfate-325',
+    name: 'Ferrous Sulfate 325mg',
+    form: 'tablet',
+    category: 'hematology-nutrition',
+    class: 'Oral iron',
+    defaultDose: '1 tab, 1×1, PO (with vitamin C) (child: 3 mg/kg/day elemental iron as drops, max 6 mg/kg/day; limit cow\'s milk)',
+    defaultDuration: '90 days',
+    indications: ['iron-deficiency-anemia', 'iron-deficiency-infant'],
+    contraindications: ['hereditary-hemochromatosis', 'thalassemia-trait'],
+  },
+  {
+    id: 'vitamin-b12-im',
+    name: 'Vitamin B12 1000mcg',
+    form: 'injection',
+    category: 'hematology-nutrition',
+    class: 'Cobalamin',
+    defaultDose: '1 ampule IM, weekly',
+    defaultDuration: '8 weeks',
+    indications: ['b12-deficiency'],
+  },
+  {
+    id: 'vitamin-d3-50k',
+    name: 'Vitamin D3 50.000 IU',
+    form: 'capsule',
+    category: 'hematology-nutrition',
+    class: 'Cholecalciferol',
+    defaultDose: '1 cap, weekly, PO',
+    defaultDuration: '8 weeks',
+    indications: ['vit-d-deficiency', 'osteoporosis-postmenopausal'],
+  },
+  {
+    id: 'folic-acid-5',
+    name: 'Folic Acid 5mg',
+    form: 'tablet',
+    category: 'hematology-nutrition',
+    class: 'Vitamin B9',
+    defaultDose: '1 tab, 1×1, PO',
+    defaultDuration: 'ongoing',
+    indications: ['thalassemia-trait'],
+  },
+
+  // ─────────── OB-GYN / menopause ───────────
+  {
+    id: 'combined-ocp',
+    name: 'Combined Oral Contraceptive',
+    form: 'tablet',
+    category: 'obgyn',
+    class: 'Estrogen + progestin',
+    defaultDose: '1 tab, 1×1, PO (28-day cycle)',
+    defaultDuration: 'ongoing',
+    indications: ['pcos'],
+    contraindications: ['normal-pregnancy-2nd-tri', 'dvt'],
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Lookups                                                            */
+/* ------------------------------------------------------------------ */
+
+const MED_BY_ID: Record<string, Medication> = Object.fromEntries(
+  MEDICATIONS.map((m) => [m.id, m]),
+);
+
+export function medicationById(id: string): Medication | undefined {
+  return MED_BY_ID[id];
+}
+
+/** All therapeutic classes currently represented, in the canonical catalog
+ *  order. Useful for grouping the picker list. */
+export function medicationClasses(): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of MEDICATIONS) {
+    if (!seen.has(m.class)) {
+      seen.add(m.class);
+      out.push(m.class);
+    }
+  }
+  return out;
+}
+
+/** Human-readable label for each high-level therapeutic category. */
+export const CATEGORY_LABELS: Record<MedicationCategory, string> = {
+  antibiotic: 'Antibiotics',
+  antiviral: 'Antivirals',
+  antifungal: 'Antifungals',
+  cardiovascular: 'Cardiovascular',
+  'antiplatelet-anticoagulant': 'Antiplatelet / Anticoagulant',
+  'lipid-lowering': 'Lipid-Lowering',
+  endocrine: 'Endocrine & Diabetes',
+  analgesic: 'Analgesic & NSAID',
+  gastrointestinal: 'Gastrointestinal',
+  respiratory: 'Asthma & COPD',
+  allergy: 'Allergy & Antihistamine',
+  neurology: 'Neurology',
+  psychiatry: 'Psychiatry',
+  rheumatology: 'Rheumatology & Bone',
+  dermatology: 'Dermatology',
+  ophthalmic: 'Ophthalmic',
+  urology: 'Urology',
+  obgyn: 'OB-GYN',
+  'hematology-nutrition': 'Hematology & Vitamins',
+  emergency: 'Emergency, Antidotes & Immunisation',
+  'dental-oral': 'Dental & Oral',
+};
+
+/* ------------------------------------------------------------------ */
+/*  Specialty scope, which therapeutic categories each polyclinic     */
+/*  branch is allowed to prescribe from. Mirrors typical outpatient    */
+/*  practice: internal medicine writes broadly, psychiatry writes      */
+/*  psych drugs only, ophthalmology writes eye drops, etc.             */
+/* ------------------------------------------------------------------ */
+
+const ALL_CATEGORIES: MedicationCategory[] = [
+  'antibiotic',
+  'antiviral',
+  'antifungal',
+  'cardiovascular',
+  'antiplatelet-anticoagulant',
+  'lipid-lowering',
+  'endocrine',
+  'analgesic',
+  'gastrointestinal',
+  'respiratory',
+  'allergy',
+  'neurology',
+  'psychiatry',
+  'rheumatology',
+  'dermatology',
+  'ophthalmic',
+  'urology',
+  'obgyn',
+  'hematology-nutrition',
+  'emergency',
+  'dental-oral',
+];
+
+export const SPECIALTY_MEDICATION_CATEGORIES: Record<ClinicId, MedicationCategory[]> = {
+  'all-specialties': ALL_CATEGORIES,
+  'internal-medicine': [
+    'antibiotic', 'antiviral', 'antifungal', 'cardiovascular',
+    'antiplatelet-anticoagulant', 'lipid-lowering', 'endocrine', 'analgesic',
+    'gastrointestinal', 'respiratory', 'allergy', 'rheumatology', 'hematology-nutrition', 'neurology', 'dermatology',
+  ],
+  cardiology: ['cardiovascular', 'antiplatelet-anticoagulant', 'lipid-lowering', 'analgesic'],
+  neurology: ['neurology', 'analgesic', 'psychiatry'],
+  dermatology: ['dermatology', 'antifungal', 'antibiotic', 'allergy'],
+  endocrinology: ['endocrine', 'lipid-lowering', 'cardiovascular', 'hematology-nutrition'],
+  gastroenterology: ['gastrointestinal', 'antibiotic', 'analgesic'],
+  pulmonology: ['respiratory', 'antibiotic', 'allergy', 'analgesic'],
+  pediatrics: [
+    'antibiotic', 'antiviral', 'respiratory', 'allergy',
+    'gastrointestinal', 'analgesic', 'dermatology', 'hematology-nutrition',
+  ],
+  'general-surgery': ['antibiotic', 'analgesic', 'gastrointestinal', 'antiplatelet-anticoagulant'],
+};
+
+export function isCategoryAllowedForSpecialty(
+  category: MedicationCategory,
+  specialty: ClinicId,
+): boolean {
+  return SPECIALTY_MEDICATION_CATEGORIES[specialty].includes(category);
+}
+
+/** Canonical display order for the top-level therapeutic categories. */
+const CATEGORY_ORDER: MedicationCategory[] = [
+  'antibiotic',
+  'antiviral',
+  'antifungal',
+  'cardiovascular',
+  'antiplatelet-anticoagulant',
+  'lipid-lowering',
+  'endocrine',
+  'analgesic',
+  'gastrointestinal',
+  'respiratory',
+  'allergy',
+  'neurology',
+  'psychiatry',
+  'rheumatology',
+  'dermatology',
+  'ophthalmic',
+  'urology',
+  'obgyn',
+  'hematology-nutrition',
+  'emergency',
+  'dental-oral',
+];
+
+/** Categories that actually appear in MEDICATIONS, in canonical display order. */
+export function medicationCategories(): MedicationCategory[] {
+  const present = new Set<MedicationCategory>(MEDICATIONS.map((m) => m.category));
+  return CATEGORY_ORDER.filter((c) => present.has(c));
+}
+
+/** Suggest the single most specific drug for a diagnosis, used by the
+ *  grader to tell the doctor what they missed if they submitted nothing. */
+function suggestFor(diagnosisId: string): Medication | undefined {
+  // Prefer drugs whose indications list this diagnosis AND which are NOT a
+  // generic analgesic/antihistamine so we steer the user to specific Rx.
+  const specific = MEDICATIONS.find(
+    (m) =>
+      m.indications.includes(diagnosisId) &&
+      !['Analgesic / antipyretic', 'NSAID', '2nd-gen H1 antihistamine'].includes(m.class),
+  );
+  if (specific) return specific;
+  return MEDICATIONS.find((m) => m.indications.includes(diagnosisId));
+}
+
+/* ------------------------------------------------------------------ */
+/*  Grading                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface PrescriptionGrade {
+  /** Net points awarded / penalised. */
+  score: number;
+  /** Medication IDs that were clinically appropriate. */
+  correct: string[];
+  /** Medication IDs that were either contraindicated or unrelated. */
+  wrong: string[];
+  /** Human-readable suggestion of one key drug they should have prescribed. */
+  missingSuggestion?: string;
+  /** Human-readable feedback lines, one per point. */
+  notes: string[];
+}
+
+/**
+ * Grade a prescription:
+ *   +30 per correctly-indicated drug (capped at +60)
+ *   −20 per contraindicated drug
+ *    −5 per unrelated drug (not indicated, not explicitly bad)
+ *     0 if nothing prescribed (but mention what they missed)
+ */
+export function gradePrescription(
+  diagnosisId: string,
+  prescribedIds: string[],
+): PrescriptionGrade {
+  const correct: string[] = [];
+  const wrong: string[] = [];
+  const notes: string[] = [];
+
+  // Deduplicate, if the user accidentally added the same drug twice, count
+  // it once. Preserves the first-seen order.
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const id of prescribedIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      unique.push(id);
+    }
+  }
+
+  if (unique.length === 0) {
+    const suggestion = suggestFor(diagnosisId);
+    return {
+      score: 0,
+      correct: [],
+      wrong: [],
+      missingSuggestion: suggestion?.id,
+      notes: suggestion
+        ? [`No prescription issued. Consider ${suggestion.name} for this diagnosis.`]
+        : ['No prescription issued. Nothing indicated for this diagnosis either.'],
+    };
+  }
+
+  let correctCount = 0;
+  let contraindicatedCount = 0;
+  let unrelatedCount = 0;
+
+  for (const id of unique) {
+    const med = medicationById(id);
+    if (!med) {
+      // Unknown ID, treat as unrelated and note it.
+      unrelatedCount += 1;
+      wrong.push(id);
+      notes.push(`Unknown medication "${id}", ignored from a therapeutic standpoint.`);
+      continue;
+    }
+    const isContraindicated = med.contraindications?.includes(diagnosisId) ?? false;
+    const isIndicated = med.indications.includes(diagnosisId);
+
+    if (isContraindicated) {
+      contraindicatedCount += 1;
+      wrong.push(id);
+      notes.push(`⚠ ${med.name} is CONTRAINDICATED for this diagnosis. −20`);
+    } else if (isIndicated) {
+      correctCount += 1;
+      correct.push(id);
+      notes.push(`✓ ${med.name}, appropriate choice. +30`);
+    } else {
+      unrelatedCount += 1;
+      wrong.push(id);
+      notes.push(`~ ${med.name} is not indicated for this diagnosis. −5`);
+    }
+  }
+
+  // Apply score with the +60 cap on correct credit.
+  const correctPoints = Math.min(correctCount, 2) * 30;
+  const contraPenalty = contraindicatedCount * 20;
+  const unrelatedPenalty = unrelatedCount * 5;
+  const score = correctPoints - contraPenalty - unrelatedPenalty;
+
+  if (correctCount > 2) {
+    notes.push(
+      `(Bonus capped: ${correctCount} appropriate drugs but only the first 2 contribute +30 each.)`,
+    );
+  }
+
+  // If they prescribed nothing correct, nudge them toward a canonical drug.
+  let missingSuggestion: string | undefined;
+  if (correctCount === 0) {
+    const suggestion = suggestFor(diagnosisId);
+    if (suggestion && !unique.includes(suggestion.id)) {
+      missingSuggestion = suggestion.id;
+      notes.push(`Consider ${suggestion.name} for this diagnosis.`);
+    }
+  }
+
+  return { score, correct, wrong, missingSuggestion, notes };
+}

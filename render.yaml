@@ -1,0 +1,31 @@
+# Render Blueprint: one web service serves the FastAPI backend AND the built
+# SPA (dist/), so the browser uses a single origin (no CORS, no rewrites).
+services:
+  - type: web
+    name: praxis-ward
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PATIENT_LLM_PROVIDER
+        value: sarvam
+      - key: AGORA_APP_ID
+        sync: false
+      - key: AGORA_APP_CERTIFICATE
+        sync: false
+      - key: AGORA_CUSTOMER_ID
+        sync: false
+      - key: AGORA_CUSTOMER_SECRET
+        sync: false
+      - key: MURF_API_KEY
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+

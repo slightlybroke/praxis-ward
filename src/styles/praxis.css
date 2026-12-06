@@ -1,0 +1,145 @@
+/* Praxis Ward: warm clinical spaces, architectural type, quiet confidence. */
+:root, .night, .paper {
+  --background: #103536;
+  --text: #faf7ef;
+  --surface: #184546;
+  --secondary: #205152;
+  --muted: #b6ceca;
+  --line: #386666;
+  --bg-deep: #092526;
+  --accent2: #9ed7cd;
+  --primary: #e8b18c;
+  --on-primary: #173735;
+  --field: #123e3f;
+  --gold: #e8b18c;
+  --sky-1: #123f40;
+  --sky-2: #296866;
+  --sky-3: #458681;
+  --surface-3: #295b5b;
+  --line-strong: #6b9992;
+  --ink-2: #e0e9e3;
+  --teal-strong: #b9e5db;
+  --teal-tint: #9ed7cd18;
+  --on-teal: #123f40;
+  --amber-strong: #f2c5a5;
+  --amber-tint: #c7805926;
+  --on-amber: #123f40;
+  --green: #9bd6ae;
+  --green-tint: #9bd6ae20;
+  --scrim: #071e20ed;
+  --scrim-soft: #071e2073;
+  --scene-bg: #103536;
+  --hint-bg: #092526ed;
+  --bevel: 0 8px 28px #061e2020;
+  --bevel-sm: 0 3px 12px #061e2018;
+  --card-hover-shadow: 0 12px 32px #061e2030;
+  --font-sans: 'DM Sans', system-ui, 'Noto Sans Devanagari', 'Noto Sans Kannada', sans-serif;
+  --font-display: 'Manrope', 'DM Sans', system-ui, sans-serif;
+  --display-weight: 600;
+  --display-tracking: -0.04em;
+  --t-h2: clamp(2rem, 4vw, 3.6rem);
+  --t-3xl: clamp(2.8rem, 6vw, 5rem);
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+}
+.paper {
+  --background: #faf7ef;
+  --text: #163e3d;
+  --surface: #f0ede3;
+  --secondary: #e6e8dd;
+  --muted: #526e68;
+  --line: #d2dbcf;
+  --accent2: #276b62;
+  --field: #fffdf8;
+  --bg-deep: #dde2d6;
+  --surface-3: #dce3d6;
+  --line-strong: #90ada0;
+  --ink-2: #36554e;
+  --teal-strong: #194b45;
+  --teal-tint: #276b6214;
+  --on-teal: #ffffff;
+  --amber: #8c512f;
+  --amber-strong: #754023;
+  --amber-tint: #c7805920;
+  --on-amber: #ffffff;
+  --green: #2b7250;
+  --green-tint: #2b725018;
+}
+.dots { background-image: none; }
+.nav { border-bottom: 1px solid var(--line); }
+.nav.is-solid { background: #103536f5; backdrop-filter: blur(16px); }
+.brand-word, .footer-word, .footer-lockup .footer-word {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: var(--text);
+  filter: none;
+  white-space: nowrap;
+}
+.brand-mark {
+  background: #faf7ef;
+  border-radius: 9px;
+  padding: 2px;
+  filter: none;
+}
+.hero {
+  height: auto;
+  min-height: min(860px, 100svh);
+  background: #103536;
+  border-bottom: 1px solid #386666;
+}
+.hero-inner {
+  min-height: min(860px, 100svh);
+  padding: 150px clamp(24px, 6vw, 88px) 84px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(32px, 5vw, 80px);
+}
+.hero-copy { grid-column: 1; justify-items: start; text-align: left; gap: 22px; background: transparent; border: 0; box-shadow: none; padding: 0; }
+.hero-copy .kicker { color: #e8b18c; letter-spacing: 0.18em; }
+.wordmark { font-size: clamp(3.7rem, 6.8vw, 6.8rem); line-height: 1.03; font-weight: 600; letter-spacing: -0.065em; filter: none; }
+.wordmark-text { color: #faf7ef; background: none; -webkit-text-stroke: 0; animation: none; }
+.hero-tag { font-size: clamp(21px, 2.2vw, 29px); text-transform: none; letter-spacing: -0.025em; font-weight: 400; color: #e8b18c; }
+.hero .ornament { display: none; }
+.hero-sub { font-size: 14px; line-height: 1.8; letter-spacing: 0; color: #b6ceca; }
+.praxis-intro { max-width: 440px; font-size: 18px; line-height: 1.75; color: #e0e9e3; }
+.hero-actions { justify-content: flex-start; }
+.praxis-emblem { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #faf7ef; border: 1px solid #e9e5d8; border-radius: 180px 180px 24px 24px; padding: 46px 24px 36px; box-shadow: 0 30px 70px #061e2038; transform: rotate(2deg); }
+.praxis-emblem img { width: 100%; height: auto; max-width: 350px; }
+.praxis-emblem-label { color: #526e68; font-size: 10px; font-weight: 700; letter-spacing: 0.25em; }
+.praxis-emblem-note { color: #163e3d; font-size: 15px; letter-spacing: 0.04em; }
+.btn, .chip, .kbd, input, select, textarea { border-radius: var(--r-sm); }
+.btn { box-shadow: none; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.btn:hover { box-shadow: var(--bevel-sm); }
+.btn-primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.btn-secondary { border-color: var(--line-strong); background: var(--surface); }
+.dialog, .spec-card, .pipeline, .osce-rules, .profile-dialog, .agent-panel { border-radius: var(--r-md); }
+.h2, .page-title { font-weight: 600; letter-spacing: -0.045em; line-height: 1.15; }
+.spec-name { font-weight: 600; letter-spacing: -0.025em; }
+.site-footer { background: #0c2d2e; padding-bottom: 0; }
+.footer-top { padding-block: 64px; }
+.footer-line { font-family: var(--font-display); letter-spacing: -0.035em; }
+.footer-base { position: relative; background: transparent; border-top: 1px solid #386666; }
+.footer-base-inner { padding-block: 22px; }
+.hud-top .brand-word { font-size: 19px; }
+@media (max-width: 1100px) {
+  .nav-inner { gap: 12px; }
+  .nav-links { gap: 10px; }
+  .nav-link { font-size: 12px; }
+  .nav-cta { display: none; }
+}
+@media (max-width: 760px) {
+  .hero-inner { grid-template-columns: minmax(0, 1fr); padding: 120px 24px 48px; gap: 36px; }
+  .hero-copy { grid-column: 1; }
+  .wordmark { font-size: clamp(3.3rem, 12vw, 5rem); }
+  .praxis-emblem { width: min(100%, 330px); justify-self: center; padding: 32px 24px 26px; }
+  .praxis-emblem img { max-width: 230px; }
+  .brand-word { font-size: 20px; }
+  .hero-actions { width: 100%; }
+  .hero-actions .btn { flex: 1 1 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .praxis-emblem { transform: none; }
+}

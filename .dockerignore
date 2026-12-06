@@ -1,0 +1,15 @@
+.git
+node_modules
+dist
+backend/.venv
+backend/.venv-voice
+**/__pycache__
+**/*.pyc
+**/.env*
+*.log
+docs
+scripts
+media
+.claude
+.agents
+.codex
