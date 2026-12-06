@@ -113,10 +113,10 @@ flowchart LR
 
 ## Security, Efficiency, Accessibility & Testing
 
-- **Security**: All API secrets (`AGORA_*`, `MURF_API_KEY`, `SARVAM_API_KEY`, `GEMINI_API_KEY`) live strictly server-side; `/agent/*`, `/voice/*`, `/coach/*` enforce origin allowlisting + optional `x-praxisward-auth` shared secret, SlowAPI rate limits, `/llm/*` per-session bearer-token validation, resolved path containment on static SPA serving, and `X-Content-Type-Options` / `Referrer-Policy` / `X-Frame-Options` response headers.
+- **Security**: All API secrets (`AGORA_*`, `MURF_API_KEY`, `SARVAM_API_KEY`, `GEMINI_API_KEY`) live strictly server-side; `/agent/*`, `/voice/*`, `/coach/*` enforce origin allowlisting + optional `x-praxisward-auth` shared secret, SlowAPI rate limits, `/llm/*` per-session bearer-token validation, strict Pydantic field/regex bounds (`agentId` traversal rejection and constrained chat roles), resolved path containment on static SPA serving, and `X-Content-Type-Options` / `Referrer-Policy` / `X-Frame-Options` response headers.
 - **Efficiency**: Single-origin SPA + FastAPI container; `meshopt` + WebP character rigs (`6.9 MiB` assets, `8.4 MiB` total tracked files, whole clean repository `< 10 MB`); non-blocking tool loops (`HTTPX` async client) and SSE streaming for typed patient replies.
 - **Accessibility**: Semantic landmarks, keyboard navigation (`W/A/S/D` + arrows in 3D, full keyboard controls across forms, pause menus, and drawers), screen-reader `aria-*` labels (`100+` accessible annotations), high-contrast palette tokens, and full typed consultation fallback alongside voice so hardware microphones are never mandatory.
-- **Testing**: Automated frontend tests (`32` cases covering voice metrics, nurse multilingual intent, coach alerts, OSCE normalization, and exam classification), clinical integrity verifiers (`5` suites across all 81 cases/rubrics), strict TypeScript build, and `94` Python backend unit tests (`no-live-keys` isolated).
+- **Testing**: Automated frontend tests (`34` cases covering voice metrics, nurse multilingual intent, coach alerts, OSCE normalization, 3D scene bounds, and exam classification), clinical integrity verifiers (`5` suites across all 81 cases/rubrics and 3D invariants), strict TypeScript build, and `95` Python backend unit tests (`no-live-keys` isolated).
 
 ---
 
@@ -174,7 +174,7 @@ npm run build
 │   │   ├── core/            # Language prompts/voices & LLM provider abstraction
 │   │   ├── integrations/    # NIH RxClass & openFDA drug-safety lookups
 │   │   └── realtime/        # Agora ConvoAI sessions, Murf TTS & /llm proxy
-│   ├── tests/               # 94 backend unit tests
+│   ├── tests/               # 95 backend unit tests
 │   └── server.py            # FastAPI app, security middleware + SPA server
 ├── src/
 │   ├── agents/              # Nurse, coach, exam, debrief & OSCE client logic
@@ -183,7 +183,7 @@ npm run build
 │   ├── game/                # Store, state types, clinic metadata & profile
 │   └── voice/               # Agora RTC/RTM session, personas & auscultation audio
 ├── scripts/
-│   ├── test/                # 32 frontend unit tests
+│   ├── test/                # 34 frontend unit tests
 │   └── verify/              # Data, rubric & clinical consistency verifiers
 ├── Dockerfile               # Single-container Vite build + FastAPI runtime
 ├── render.yaml              # Render Blueprint (auto-deploys main branch)

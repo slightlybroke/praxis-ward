@@ -32,7 +32,7 @@ from typing import Any, Literal, Optional
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.realtime.agora_token import RtcTokenBuilder, Role_Publisher
 from app.core.llm_provider import require_provider, chat
@@ -197,10 +197,13 @@ def _agora_fail(r: httpx.Response, what: str) -> HTTPException:
     return HTTPException(status_code=502, detail=f"Agora {what} failed ({r.status_code}): {r.text[:800]}")
 
 
+AGENT_ID_PATTERN = r"^[A-Za-z0-9_:-]+$"
+
+
 class VoiceStartRequest(BaseModel):
-    caseId: str
-    systemPrompt: str
-    initialLine: str
+    caseId: str = Field(min_length=1, max_length=120)
+    systemPrompt: str = Field(min_length=1, max_length=20000)
+    initialLine: str = Field(max_length=1000)
     gender: Literal["M", "F"] = "M"
     locale: Optional[str] = None
 
@@ -317,7 +320,7 @@ async def voice_start(req: VoiceStartRequest):
 
 
 class AgentRef(BaseModel):
-    agentId: str
+    agentId: str = Field(min_length=1, max_length=128, pattern=AGENT_ID_PATTERN)
 
 
 @router.post("/voice/stop")
@@ -337,8 +340,8 @@ async def voice_stop(request: Request):
 
 
 class VoiceSpeakRequest(BaseModel):
-    agentId: str
-    text: str
+    agentId: str = Field(min_length=1, max_length=128, pattern=AGENT_ID_PATTERN)
+    text: str = Field(min_length=1, max_length=2000)
     priority: Literal["INTERRUPT", "APPEND", "IGNORE"] = "INTERRUPT"
     interruptable: bool = True
 
@@ -356,8 +359,8 @@ async def voice_speak(req: VoiceSpeakRequest):
 
 
 class VoiceContextRequest(BaseModel):
-    agentId: str
-    systemPrompt: Optional[str] = None
+    agentId: str = Field(min_length=1, max_length=128, pattern=AGENT_ID_PATTERN)
+    systemPrompt: Optional[str] = Field(default=None, max_length=20000)
 
 
 @router.post("/voice/context")
@@ -378,7 +381,7 @@ async def voice_context(req: VoiceContextRequest):
 
 
 class VoiceTtsRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=2000)
     voice: Literal["nurse", "M", "F"] = "nurse"
     locale: Optional[str] = None
     # Backup voice engine: pass the case id + speaker gender to get the same

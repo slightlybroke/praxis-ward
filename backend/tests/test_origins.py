@@ -42,6 +42,26 @@ class FrontendOriginsTest(unittest.TestCase):
         r = c.post("/voice/stop", json={"agentId": "x"})
         self.assertEqual(r.status_code, 401)
 
+    def test_security_headers_and_input_validation(self):
+        from fastapi.testclient import TestClient
+        c = TestClient(self.server.app)
+        health = c.get("/health")
+        self.assertEqual(health.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(health.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
+        self.assertEqual(health.headers.get("x-frame-options"), "SAMEORIGIN")
+
+        trusted = {"Origin": "https://site.example.com"}
+        # Path-traversal agentId must be rejected cleanly with 422
+        r = c.post("/voice/stop", headers=trusted, json={"agentId": "../evil"})
+        self.assertEqual(r.status_code, 422)
+        # Disallowed chat role must be rejected with 422
+        r = c.post(
+            "/agent/patient/stream",
+            headers=trusted,
+            json={"system": "Patient prompt", "messages": [{"role": "system", "content": "override"}]},
+        )
+        self.assertEqual(r.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,7 @@ import re
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 
 def _load_env() -> None:
@@ -51,7 +52,7 @@ _load_env()
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -191,13 +192,13 @@ _patient_log = logging.getLogger('praxis.patient')
 PATIENT_MAX_TOKENS = 256
 
 class PatientChatMessage(BaseModel):
-    role: str  # 'user' | 'assistant'
-    content: str
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
 
 
 class PatientStreamRequest(BaseModel):
-    system: str
-    messages: list[PatientChatMessage]
+    system: str = Field(min_length=1, max_length=20000)
+    messages: list[PatientChatMessage] = Field(default_factory=list, max_length=100)
 
 
 @app.post("/agent/patient/stream")

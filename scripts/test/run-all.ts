@@ -9,7 +9,7 @@
 
 import { readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 import process from 'node:process';
@@ -34,6 +34,3 @@ stream.compose(new spec()).pipe(process.stdout);
 stream.once('end', () => {
   process.exit(failed === 0 ? 0 : 1);
 });
-
-// Ensure clean exit even if nothing keeps the loop alive.
-void pathToFileURL;
